@@ -52,3 +52,17 @@ html{font-size:16px}body{padding-bottom:env(safe-area-inset-bottom)}button,input
 .packetMenu{padding:14px 16px;margin:12px 0;background:#fff;border-radius:16px;border:1px solid #dce5f4}
 .packetMenu small{display:block;line-height:1.6;color:#425875}.packetMenu summary{cursor:pointer;color:var(--blue);margin-top:6px;font-size:14px;font-weight:650}
 #packetNote,#importInfo{font-size:14px;color:#536886}#delivery{line-height:1.6}
+
+.papers{display:flex;justify-content:center;align-items:center;margin:13px auto 0;gap:5px;padding:4px;background:#e1e8f4;border-radius:13px;width:max-content;max-width:100%}
+.papers button{min-height:40px;padding:6px 16px;font-weight:600;color:#475b7a;font-size:14px}
+.papers button[aria-current]{background:#fff;box-shadow:0 1px 4px #19396720;color:#204686;opacity:1}
+.papers small{font-size:12px;margin-left:1px;color:inherit;font-weight:400}
+@media(max-width:420px){.papers button{padding:6px 10px;gap:4px;font-size:13px}}
+@media(max-width:340px){.papers small{display:none}}
+.routeZoom{max-width:94vw;width:930px}.routeZoom div.routeScroll{overflow:auto}.routeScroll img{width:100%;min-width:700px}
+.summary{margin-bottom:13px;flex-wrap:wrap}.scores .row span:after{content:" · 答对题数";color:var(--sub);font-size:11px}
+.scales{margin-bottom:17px;padding:18px 26px}.scales>.row{font-size:17px}.scaleparts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:14px 36px;padding:14px 0}.scaleparts .row{font-size:14px}.scales details{border-top:1px solid var(--line);padding-top:10px;font-size:14px;color:var(--sub)}.scales summary{cursor:pointer;color:var(--blue)}.scales p{line-height:1.9;margin-top:8px}.scaleBar{margin:8px 0 4px;background:#e8edf6;border-radius:5px;height:8px;position:relative}.scaleBar i{display:block;border-radius:5px;height:100%;background:var(--blue)}.scaleBar em{position:absolute;top:-3px;width:2px;height:14px;background:#bc6803}.hrow>b{flex-shrink:0;color:var(--blue);font-size:14px}.hrow{flex-wrap:wrap}
+@media(max-width:560px){.scales{padding:14px}.scales>.row{font-size:15px}.scales small{font-size:12px}.scales .row{gap:4px}.scaleparts .row{font-size:13px}}
+
+.scopeTitle,.scoreTitle{display:inline-block;white-space:nowrap}.scopeTitle{font-size:.78em;color:var(--sub);margin-right:5px}
+@media(max-width:530px){.scopeTitle{display:block;font-size:13px;font-weight:500;margin:0 0 2px}}

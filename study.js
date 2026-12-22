@@ -82,7 +82,7 @@ function uuid(){return Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>
 function assigned(d){return !!invite&&d.mode!=='retry'}
 function nicknameForm(d){
  if(!assigned(d))return '';
- return '<div class="field"><label for="nickname">班内昵称或座号</label><input id="nickname" placeholder="如 05 号或小树" maxlength="24" autocomplete="off" enterkeyhint="done"><small>老师可见昵称、每题选择、听力版本、分数与用时。答卷先在本机加密，再存到境外免费服务 MantleDB。请勿填真实姓名、电话或证件号。</small><div class="bad" role="alert" id="nameAlert"></div></div>'
+ return '<div class="field"><label for="nickname">班内昵称或座号</label><input id="nickname" placeholder="如 05 号或小树" maxlength="24" autocomplete="off" enterkeyhint="done"><small>老师可见昵称、每题选择、听力版本、模拟估分与用时。答卷先在本机加密，再存到境外免费服务 MantleDB。请勿填真实姓名、电话或证件号。</small><div class="bad" role="alert" id="nameAlert"></div></div>'
 }
 function canSubmit(){
  const input=$('#nickname');if(!input)return true;
@@ -165,11 +165,11 @@ function listStudents(){
  const needle=searchText.trim().toLowerCase();
  const rows=papers.map((p,i)=>[p,i]).filter(([p])=>(scopePick==='allScopes'||p.mode===scopePick)&&(p.nickname.toLowerCase().includes(needle)||p.receipt.slice(-8).includes(needle)));
  $('#matches').textContent='共 '+rows.length+' 份';
- $('#classList').innerHTML=rows.map(([p,i])=>{const s=stats(p);return btn('paper','<span class="paperTop"><b>'+safe(p.nickname)+'</b><span class="pill">'+modes[p.mode]+'</span><strong>'+s.right.length+' / '+p.ids.length+' 分</strong></span><span class="paperTop"><small>'+new Date(p.date).toLocaleString('zh-CN',{hour12:false})+'</small><small>回执 '+p.receipt.slice(-8)+'</small></span><span class="paperTop"><span>答错 '+s.wrong.length+'　未答 '+s.skip.length+'　用时 '+time(p.elapsed/1000)+'</span><b>查看答卷</b></span>','card paper','data-id="'+i+'"')}).join('')+'';
+ $('#classList').innerHTML=rows.map(([p,i])=>{const s=stats(p);return btn('paper','<span class="paperTop"><b>'+safe(p.nickname)+'</b><span class="pill">'+modes[p.mode]+'</span>'+rosterScore(estimate(p,s))+'</span><span class="paperTop"><small>'+new Date(p.date).toLocaleString('zh-CN',{hour12:false})+'</small><small>回执 '+p.receipt.slice(-8)+'</small></span><span class="paperTop"><span>答错 '+s.wrong.length+'　未答 '+s.skip.length+'　用时 '+time(p.elapsed/1000)+'</span><b>查看答卷</b></span>','card paper','data-id="'+i+'"')}).join('')+'';
  if(!rows.length)$('#classList').innerHTML='<div class="card empty">'+(papers.length?'没有相符的答卷':'暂无答卷。<br>同学交卷后，点「刷新答卷」查看。')+'</div>';
  $('#totalCount').innerHTML='<b>'+rows.length+'</b> 份答卷';
  const counts=new Map();for(const [p] of rows)for(const i of stats(p).wrong)counts.set(i,(counts.get(i)||0)+1);
- $('#insights').innerHTML='<div class="overview"><h3>错得较多的题</h3>'+(Array.from(counts).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([i,n])=>'<div class="row"><span>'+title(Q[i])+'</span><b>'+n+' 份</b></div>').join('')||'<small>当前没有错题</small>')+'<div class="divider"></div><small>按筛选后的答卷统计，未答单列。同名和多次提交均分别保留，请结合时间、回执识别。</small></div>'
+ $('#insights').innerHTML='<div class="overview"><h3>错得较多的题</h3>'+(Array.from(counts).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([i,n])=>'<div class="row"><span>'+title(Q[i])+'</span><b>'+n+' 份</b></div>').join('')||'<small>当前没有错题</small>')+'<div class="divider"></div><small>分数为正确率折算的练习估分。按筛选后的答卷统计，未答单列。同名和多次提交均分别保留，请结合时间、回执识别。</small></div>'
 }
 function teacherBoot(){
  page='teacher';document.body.classList.add('teacher');document.title='N5 班级答卷 · 教师查阅';
@@ -276,7 +276,7 @@ function render(scroll=true){
  top();
  main.innerHTML=classNotice(d)+'<div class="layout"><div><article class="card">'+tabs()+'<div class="question '+(ear?'ear':'')+'">'+
  '<div class="titlebar"><div class="qmeta"><h2 class="qn">'+(ear?'问题 '+q.group+' · '+q.no+' 番':'第 '+q.n+' 题')+'</h2><span class="tag">'+q.cat+'</span></div>'+
- btn('flag',ico('flag')+(flag?'已标记':'标记本题'),'btn flat small '+(flag?'marked':''),'aria-pressed="'+!!flag+'"')+'</div><p class="ins">'+q.direction+'</p>'+
+ btn('flag',ico('flag')+(flag?'已标记':'标记本题'),'btn flat small '+(flag?'marked':''),'aria-pressed="'+!!flag+'"')+'</div><p class="ins">'+q.direction+(d.mode==='retry'?'':' <small>· '+points(q)+'</small>')+'</p>'+
  (ear?audioHTML(q,d.listened[q.key]||state.audio)+'<div class="soundGrid '+(q.img?'withImage':'')+'">'+figure(q,false,sel)+(q.group===4?'<div class="emptyArt" aria-hidden="true">'+Array.from({length:36},(_,i)=>'<i style="height:'+(4+Math.abs(Math.sin(i*9.1)*Math.sin(i/11)*49))+'px"></i>').join('')+'</div>':''):qText(q))+
  '<div role="group" aria-label="答案选项" class="choiceGrp '+(ear&&(q.img&&q.n!==7||q.group===4)?'compact':'')+'">'+q.options.map((t,j)=>choice(q,j,sel)).join('')+'</div>'+(ear?'</div>':'')+'<div class="qaNav">'+
  btn('prev',''+'上一题','btn',d.pos?'':'disabled')+btn('clear','清除选择','btn flat',sel?'':'disabled')+
@@ -299,7 +299,38 @@ function missing(){const d=curr(),indices=[...d.ids.slice(d.pos+1),...d.ids.slic
 function switchTest(k){state.mode=k;state.view=null;page='test';tick=Date.now();render()}
 function submit(){
  const d=curr(),m=remaining(d),flags=d.ids.filter(i=>d.flags[i]),count=d.ids.length;
- pop('确认交卷','<p>'+modes[state.mode]+'共 '+count+' 题，已答 '+(count-m.length)+' 题，标记 '+flags.length+' 题。'+(m.length?'<br><strong class="warm">还有 '+m.length+' 题未答，交卷后这部分计 0 分。</strong>':'')+'</p><div class="checks">'+groups(d).map(g=>'<div class="row"><span>'+g.name+'</span><b>'+progress(g.ids,d)+' / '+g.ids.length+'</b></div>').join('')+'</div>'+nicknameForm(d)+'<p>每题 1 分。交卷后显示成绩及讲解。</p><div class="dialogBtns">'+(m.length?btn('missing','检查未答'):btn('close','继续检查'))+(flags.length?btn('go','检查标记','btn','data-id="'+flags[0]+'"'):'')+btn('finish',assigned(d)?'交卷并提交给老师':'确认交卷','btn primary')+'</div>');if($('#nickname'))$('#nickname').value=state.lastName||''
+ pop('确认交卷','<p>'+modes[state.mode]+'共 '+count+' 题，已答 '+(count-m.length)+' 题，标记 '+flags.length+' 题。'+(m.length?'<br><strong class="warm">还有 '+m.length+' 题未答，交卷后这部分计 0 分。</strong>':'')+'</p><div class="checks">'+groups(d).map(g=>'<div class="row"><span>'+g.name+'</span><b>'+progress(g.ids,d)+' / '+g.ids.length+'</b></div>').join('')+'</div>'+nicknameForm(d)+'<p>'+(d.mode==='retry'?'专项重练只统计答对题数。':'按正确率模拟估分，笔试满分 120，听力满分 60。')+'交卷后可查看讲解。</p><div class="dialogBtns">'+(m.length?btn('missing','检查未答'):btn('close','继续检查'))+(flags.length?btn('go','检查标记','btn','data-id="'+flags[0]+'"'):'')+btn('finish',assigned(d)?'交卷并提交给老师':'确认交卷','btn primary')+'</div>');if($('#nickname'))$('#nickname').value=state.lastName||''
+}
+const scoring=[
+ {id:'pen',name:'笔试',full:120,line:38,count:Q.filter(q=>q.sec!==2).length},
+ {id:'ear',name:'听力',full:60,line:19,count:Q.filter(q=>q.sec===2).length}
+];
+function points(q){
+ const t=scoring[q.sec===2?1:0];
+ return '本题折算约 '+Number((t.full/t.count).toFixed(2))+' 分'
+}
+function estimate(d,s){
+ if(d.mode==='retry')return {label:'答对 '+s.right.length+' / '+d.ids.length+' 题',parts:[]};
+ const parts=scoring.filter(t=>d.mode==='all'||t.id===d.mode).map(t=>{
+  const right=s.right.filter(i=>(Q[i].sec===2)===(t.id==='ear')).length;
+  const tenths=Math.round(right*t.full*10/t.count);
+  return {...t,right,tenths,pass:tenths>=t.line*10}
+ });
+ const total=parts.reduce((a,t)=>a+t.tenths,0)/10,full=parts.reduce((a,t)=>a+t.full,0);
+ const all=d.mode==='all',lack=parts.filter(t=>!t.pass).map(t=>t.name);
+ if(all&&total<80)lack.unshift('总分');
+ const verdict=lack.length?lack.join('、')+'未达线':all?'模拟达标':'本项达线';
+ return {parts,label:'估分 '+total+' / '+full,verdict,ok:!lack.length,all,total}
+}
+const scoringNote='笔试（文字词汇、语法与阅读）答对题数 ÷ '+scoring[0].count+' × 120，听力答对题数 ÷ '+scoring[1].count+' × 60。未答不计入答对数。各项四舍五入到一位小数后相加，单题近似值只供参考。整卷需同时达到总分 80、笔试 38、听力 19。单项练习只对照本项分数线，专项重练只看答对题数。<br><a target="_blank" rel="noreferrer" href="https://www.jlpt.jp/cn/faq/">JLPT 正式考试使用尺度得分</a>，无法按固定题分还原。这里按正确率估算，沿用<a target="_blank" rel="noreferrer" href="https://www.jlpt.jp/cn/guideline/results.html">官方分区与分数线</a>，仅用于练习。';
+function breakdown(d,s){
+ const e=estimate(d,s);if(!e.parts.length)return '';
+ return '<section class="card scales"><div class="row"><b class="'+(e.ok?'good':'bad')+'">'+e.verdict+'</b><small>'+(e.all?'总分线 80 / 180':'只评本项')+'</small></div><div class="scaleparts">'+e.parts.map(t=>
+ '<div><div class="row"><b>'+t.name+'　'+t.tenths/10+' / '+t.full+'</b><span class="'+(t.pass?'good':'bad')+'">'+(t.pass?'达线':'未达线')+' · '+t.line+' 分线</span></div><div class="scaleBar"><i style="width:'+t.tenths*10/t.full+'%"></i><em style="left:'+100*t.line/t.full+'%"></em></div><small>答对 '+t.right+' / '+t.count+' 题 × '+t.full+' 分</small></div>').join('')+
+ '</div><details><summary>估分怎么算？</summary><p>'+scoringNote+'</p></details></section>'
+}
+function rosterScore(e){
+ return '<strong>'+e.label+'</strong></span><span class="paperTop"><span class="'+(e.ok?'good':'bad')+'">'+e.verdict+'</span><small>'+e.parts.map(t=>t.name+' '+t.tenths/10+' / '+t.full).join('　')+'</small>'
 }
 function stats(d){const wrong=[],right=[],skip=[],flags=[];d.ids.forEach(i=>{(!d.ans[i]?skip:d.ans[i]===Q[i].answer?right:wrong).push(i);if(d.flags[i])flags.push(i)});return {wrong,right,skip,flags,all:d.ids,pct:Math.round(right.length/d.ids.length*1000)/10}}
 function finish(){const d=curr();if(!d)return;clock();d.date=Date.now();if(assigned(d)){d.nickname=$('#nickname').value.trim();state.lastName=d.nickname;d.receipt=uuid();sendResult(d)}state.history.unshift(d);state.history=state.history.slice(0,50);delete state.drafts[state.mode];showResult(d)}
@@ -319,7 +350,7 @@ function explain(q,d,override){
  '<div class="choiceGrp" '+(ear?'style="margin-top:15px"':'')+'>'+q.options.map((x,j)=>choice(q,j,sel,true,desc?.[j]||'')).join('')+'</div>'+
  '<div class="reason"><b>'+q.tag+'　·　答案 '+ABC[q.answer-1]+'（'+q.answer+'）</b>'+why+(hint?'<div class="hint"><strong>'+(teacherPage?'学生选的 ':'你选的 ')+ABC[sel-1]+'　</strong>'+hint+'</div>':'')+
  (ear?'<div class="hint"><strong>复听关键词</strong><br>'+q.words.split('　').map(w=>'<span class="keyword">'+w+'</span>').join('')+'</div>':'')+
- (ear&&!is?'<details><summary>展开改编日语听力稿</summary><div class="jp" lang="ja">'+q.lines.map(([r,t])=>({n:'◆ ',m:'男　',f:'女　'})[r]+t).join('<br>')+'</div></details>':'')+'</div><div class="row" style="margin-top:13px"><small>原卷第 '+q.page+' 页 · '+q.cat+'</small>'+btn('single','重练本题','btn small subtle','data-id="'+q.key+'"')+'</div></div>'
+ (ear&&!is?'<details><summary>展开改编日语听力稿</summary><div class="jp" lang="ja">'+q.lines.map(([r,t])=>({n:'◆ ',m:'男　',f:'女　'})[r]+t).join('<br>')+'</div></details>':'')+'</div><div class="row" style="margin-top:13px"><small>原卷第 '+q.page+' 页 · '+q.cat+(d.mode==='retry'?'':' · '+points(q))+'</small>'+btn('single','重练本题','btn small subtle','data-id="'+q.key+'"')+'</div></div>'
 }
 function eachReview(i,d){
  const q=Q[i],a=d.ans[i],result=!a?'skip':a===q.answer?'good':'bad';
@@ -334,15 +365,15 @@ function report(){
  const buttons={wrong:'错题',skip:'未答',flags:'标记',all:'全部'};
  const cats=Array.from(new Set(s[filter].map(i=>Q[i].cat)));
  const summary='<section class="card summary"><div class="ring" style="--score:'+s.pct+'%"><div><b>'+s.pct+'%</b><small>正确率</small></div></div>'+
- '<div><h2>'+modes[d.mode]+'成绩　'+s.right.length+' / '+d.ids.length+' 分</h2><div class="stat"><span class="good">答对 <b>'+s.right.length+'</b></span>　<span class="bad">答错 <b>'+s.wrong.length+'</b></span>　未答 <b>'+s.skip.length+'</b></div><small>用时 '+time(d.elapsed/1000)+' · 每题 1 分，非 JLPT 官方尺度分</small></div>'+
+ '<div><h2><span class=scopeTitle>'+modes[d.mode]+'成绩</span> <span class=scoreTitle>'+estimate(d,s).label+'</span></h2><div class="stat"><span class="good">答对 <b>'+s.right.length+'</b></span>　<span class="bad">答错 <b>'+s.wrong.length+'</b></span>　未答 <b>'+s.skip.length+'</b></div><small>用时 '+time(d.elapsed/1000)+''+(d.mode==='retry'?' · 专项练习':' · 非官方尺度分')+'</small></div>'+
  '<div class="scores">'+groups(d).map(g=>{const n=g.ids.filter(i=>s.right.includes(i)).length;return '<div class="row"><span>'+g.name+'</span><b>'+n+' / '+g.ids.length+'</b></div><div class="line"><span style="width:'+n/g.ids.length*100+'%"></span></div>'}).join('')+'</div></section>';
  const reviewbar='<div class="reviewbar">'+Object.entries(buttons).map(([k,label])=>btn('filter',label+' '+s[k].length,filter===k?'selpill':'','data-filter="'+k+'"')).join('')+
  '<select aria-label="按考点筛选" id="kind"><option value="">全部考点</option>'+cats.map(c=>'<option '+(c===kind?'selected':'')+'>'+c+'</option>').join('')+'</select></div>';
  const side='<aside class="card"><div class="scenic"><svg class="art" viewBox="0 0 360 120"><use href="#scene"/></svg><h2>错题分类</h2><div class="done"><b>'+s.wrong.length+'</b> 题 · '+Object.keys(badCats).length+' 类</div></div><div class="sidecol">'+
  (s.wrong.length?btn('cat','全部错题<span>'+s.wrong.length+'</span>','filt '+(!kind&&filter==='wrong'?'sel':''),'data-cat=""')+Object.entries(badCats).sort((a,b)=>b[1]-a[1]).map(([c,n])=>btn('cat',c+'<span>'+n+' 题</span>','filt '+(kind===c&&filter==='wrong'?'sel':''),'data-cat="'+c+'"')).join(''):'<p class="muted">'+(s.skip.length?'已答部分没有错题，未答题可单独补练。':'本次全部答对。')+'</p>')+
  (s.wrong.length?btn('retry',ico('back')+(kind&&filter==='wrong'?'重练这类错题':'重练全部错题'),'btn primary wide'):'')+(s.skip.length?btn('redoSkip','补练未答题 · '+s.skip.length,'btn wide'):'')+
- '<div class="divider"></div><small>'+formatted(d)+(teacherPage?' 提交 · 分数按题数计算':' 提交 · 可从「记录」再次查看')+'</small></div></aside>';
- main.innerHTML=(teacherPage?'<div class="teacherNote card">'+safe(d.nickname)+' · '+modes[d.mode]+'答卷<small>'+new Date(d.date).toLocaleString('zh-CN',{hour12:false})+'　回执 '+d.receipt.slice(-8)+'</small></div>':'<div role="status" id="delivery">'+deliveryText(d)+'</div>')+summary+'<div class="layout"><div>'+reviewbar+(ids.length?ids.map(i=>eachReview(i,d)).join(''):'<div class="card empty">'+({wrong:'没有答错的题目',flags:'没有标记的题目',skip:'没有未答题',all:'暂无题目'})[filter]+'</div>')+'</div>'+side+'</div>';
+ '<div class="divider"></div><small>'+formatted(d)+(teacherPage?' 提交 · 按正确率模拟估分':' 提交 · 可从「记录」再次查看')+'</small></div></aside>';
+ main.innerHTML=(teacherPage?'<div class="teacherNote card">'+safe(d.nickname)+' · '+modes[d.mode]+'答卷<small>'+new Date(d.date).toLocaleString('zh-CN',{hour12:false})+'　回执 '+d.receipt.slice(-8)+'</small></div>':'<div role="status" id="delivery">'+deliveryText(d)+'</div>')+summary+breakdown(d,s)+'<div class="layout"><div>'+reviewbar+(ids.length?ids.map(i=>eachReview(i,d)).join(''):'<div class="card empty">'+({wrong:'没有答错的题目',flags:'没有标记的题目',skip:'没有未答题',all:'暂无题目'})[filter]+'</div>')+'</div>'+side+'</div>';
  $$('.rev').forEach((el,j)=>{const mount=el.querySelector('.mount');function load(){if(!mount.hasChildNodes())mount.innerHTML=explain(Q[+el.dataset.id],d)}
   if(!j){load();el.open=true}
   el.addEventListener('toggle',()=>{if(el.open)load();else if(player&&el.contains(player.box))stop()})
@@ -351,10 +382,10 @@ function report(){
 }
 function history(){
  stop();pop('作答记录','<div class="history">'+Object.entries(state.drafts).map(([k,d])=>btn('resume',modes[k]+' · 已答 '+progress(d.ids,d)+' / '+d.ids.length+'<span>继续</span>','btn wide','data-mode="'+k+'"')).join('')+
- state.history.map(d=>{const s=stats(d);return btn('view','<span>'+modes[d.mode]+'　'+formatted(d)+'<small>'+(d.receipt?safe(d.nickname)+(d.confirmed?' · 已提交　':' · 待补交　'):'')+'答错 '+s.wrong.length+'　未答 '+s.skip.length+'　用时 '+time(d.elapsed/1000)+'</small></span><b>'+s.right.length+' / '+d.ids.length+' 分</b>','hrow','data-date="'+d.date+'"')}).join('')+'</div><p>本浏览器保留最近 50 次交卷记录。清理浏览器数据或更换设备后，记录可能无法读取。</p>')
+ state.history.map(d=>{const s=stats(d);return btn('view','<span>'+modes[d.mode]+'　'+formatted(d)+'<small>'+(d.receipt?safe(d.nickname)+(d.confirmed?' · 已提交　':' · 待补交　'):'')+'答错 '+s.wrong.length+'　未答 '+s.skip.length+'　用时 '+time(d.elapsed/1000)+'</small></span><b>'+estimate(d,s).label+'</b>','hrow','data-date="'+d.date+'"')}).join('')+'</div><p>本浏览器保留最近 50 次交卷记录。清理浏览器数据或更换设备后，记录可能无法读取。</p>')
 }
 function help(){
- pop('答题与评分说明','<div class="copy"><b>如何作答</b><br>默认答整卷。整卷、笔试、听力分别保存进度。点选答案后点下一题，也可在答题卡跳题。A、B、C、D 对应原卷 1、2、3、4。计时从打开试卷开始，点击用时可以暂停，不会自动交卷。<br><br><b>听力</b><br>点击播放时才会从 <a target="_blank" rel="noreferrer" href="'+pageURL+'">JCode 同期卷</a>加载网络录音，按题号定位。另可选内置逐题改编练习，基于原图和听辨要点重新编写，用 macOS 日语合成音朗读。两版用同一答案，措辞和时长有别。网络版按 <a target="_blank" rel="noreferrer" href="https://www.tiengnhatdongian.com/wp-content/uploads/2023/04/Dap-anScrip-N5-12-2021.pdf#page=4">Yuuki Bùi 听写稿</a>和录音交叉核对。录音来自第三方，未经官方认证。<br><br><b>题目与成绩</b><br>来自所提供的 2021 年 12 月 N5 试卷，答案按 PDF 第 19、20 页。例题不计分。词汇第 3、14 题校勘参考 <a href="https://astrajlpt.github.io/astraJLPT-Editorial/papers/N5_12_2021.html" target="_blank" rel="noreferrer">同卷对照版</a>。中文讲解为本练习编写。答对得 1 分，答错、未答得 0 分，未答另列。<a href="https://www.jlpt.jp/sp/cn/faq/index.html" target="_blank" rel="noreferrer">官方使用尺度得分</a>，本页不预测过级。<br><br><b>保存与重练</b><br>班级链接中的整卷、笔试和听力在手机加密后自动提交到 MantleDB，持有教师链接者可解密查阅。免费存储可能丢失，建议保留本机记录。可在成绩页复制答卷码，微信私发给老师，切勿发到群里。未收到可在「记录」中打开原答卷重新提交。个人练习、草稿及专项重练只存本机。交卷后可重练错题，原成绩会保留在「记录」。</div>')
+ pop('答题与评分说明','<div class="copy"><b>如何作答</b><br>默认答整卷。整卷、笔试、听力分别保存进度。点选答案后点下一题，也可在答题卡跳题。A、B、C、D 对应原卷 1、2、3、4。计时从打开试卷开始，点击用时可以暂停，不会自动交卷。<br><br><b>听力</b><br>点击播放时才会从 <a target="_blank" rel="noreferrer" href="'+pageURL+'">JCode 同期卷</a>加载网络录音，按题号定位。另可选内置逐题改编练习，基于原图和听辨要点重新编写，用 macOS 日语合成音朗读。两版用同一答案，措辞和时长有别。网络版按 <a target="_blank" rel="noreferrer" href="https://www.tiengnhatdongian.com/wp-content/uploads/2023/04/Dap-anScrip-N5-12-2021.pdf#page=4">Yuuki Bùi 听写稿</a>和录音交叉核对。录音来自第三方，未经官方认证。<br><br><b>题目与成绩</b><br>来自所提供的 2021 年 12 月 N5 试卷，答案按 PDF 第 19、20 页。例题不计分。词汇第 3、14 题校勘参考 <a href="https://astrajlpt.github.io/astraJLPT-Editorial/papers/N5_12_2021.html" target="_blank" rel="noreferrer">同卷对照版</a>。中文讲解为本练习编写。<br>'+scoringNote+'<br><br><b>保存与重练</b><br>班级链接中的整卷、笔试和听力在手机加密后自动提交到 MantleDB，持有教师链接者可解密查阅。免费存储可能丢失，建议保留本机记录。可在成绩页复制答卷码，微信私发给老师，切勿发到群里。未收到可在「记录」中打开原答卷重新提交。个人练习、草稿及专项重练只存本机。交卷后可重练错题，原成绩会保留在「记录」。</div>')
 }
 let future=null;
 function restart(mode,ids,source){
@@ -380,6 +411,12 @@ document.addEventListener('click',e=>{
  const k=b.dataset.do,id=+b.dataset.id,d=curr(),v=viewed(),box=b.closest('.player');
  if(k==='finish'&&!canSubmit())return;if(dlg.open)close();
  switch(k){
+ case 'changePaper':
+  if(sending.size){flash('答卷正在提交，请稍后再切换');break}
+  stop();persist();
+  if(teacherPage)location.replace('./teacher-201807.html'+(tKey?'#'+encodeURIComponent(tKey):''));
+  else location.assign('./201807.html'+(invite?'?c='+invite:''));
+  break;
  case 'close':break;
  case 'packet':copyPacket();break;
  case 'resend':sendResult(viewed());break;

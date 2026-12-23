@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-PsU1wASu6yJXhdjpP7M7+Z9S45m9ffwBlptWKbrqUTE=' 'sha256-qjbrTytB+TSB07WU5mxXvs20+LnkSchNK3va+IOlU7o='; base-uri 'none'; connect-src 'self' https://mantledb.sh; media-src 'self' https://jlpt.toolyoyo.com; object-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'none'"><meta name="referrer"  content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-PsU1wASu6yJXhdjpP7M7+Z9S45m9ffwBlptWKbrqUTE=' 'sha256-zMFPuSjtwiN8+EUwL1VIXBvJZt49WXsr7uNsB0AsI4M='; base-uri 'none'; connect-src 'self' https://mantledb.sh; media-src 'self' https://jlpt.toolyoyo.com; object-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'none'"><meta name="referrer"  content="no-referrer">
 <title>日语模拟考试 · N5</title>
 <meta name="robots" content="noindex,nofollow"><meta name="format-detection" content="telephone=no"><meta name="description" content="N5 日语班级练习 · 文字词汇、语法阅读和听力，交卷后查看成绩与逐题讲解。"><meta name="theme-color" content="#294e98"><link rel="icon" href="./favicon.svg"><style>:root{--ink:#182947;--blue:#294e98;--sub:#617088;--paper:#fff;--line:#dce3ee;--mist:#f3f6fb;--tint:#eaf0fc;--warm:#a15c06;--green:#10745e;--red:#b03730;--jp:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic","Meiryo","Noto Sans CJK JP",sans-serif}
 *{box-sizing:border-box}html{font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:#f2f5f9;font-variant-numeric:tabular-nums}
@@ -418,7 +418,7 @@ function submit(){
  const d=curr(),m=remaining(d),flags=d.ids.filter(i=>d.flags[i]),count=d.ids.length;
  pop('确认交卷','<p>'+modes[state.mode]+'共 '+count+' 题，已答 '+(count-m.length)+' 题，标记 '+flags.length+' 题。'+(m.length?'<br><strong class="warm">还有 '+m.length+' 题未答，交卷后这部分计 0 分。</strong>':'')+'</p><div class="checks">'+groups(d).map(g=>'<div class="row"><span>'+g.name+'</span><b>'+progress(g.ids,d)+' / '+g.ids.length+'</b></div>').join('')+'</div>'+nicknameForm(d)+'<p>'+(d.mode==='retry'?'专项重练只统计答对题数。':'按正确率模拟估分，笔试满分 120，听力满分 60。')+'交卷后可查看讲解。</p><div class="dialogBtns">'+(m.length?btn('missing','检查未答'):btn('close','继续检查'))+(flags.length?btn('go','检查标记','btn','data-id="'+flags[0]+'"'):'')+btn('finish',assigned(d)?'交卷并提交给老师':'确认交卷','btn primary')+'</div>');if($('#nickname'))$('#nickname').value=state.lastName||''
 }
-const scoring=[
+let scoring=[
  {id:'pen',name:'笔试',full:120,line:38,count:Q.filter(q=>q.sec!==2).length},
  {id:'ear',name:'听力',full:60,line:19,count:Q.filter(q=>q.sec===2).length}
 ];
@@ -591,7 +591,7 @@ async function boot(){
   if(!d||!Array.isArray(d.questions)||!d.questions.length)throw new Error('试卷数据格式不正确：缺少 questions。');
   Q=d.questions;picturesInit(d);pics=d.pics||{};tracks=d.tracks||{};
   webURL=d.webURL||'';pageURL=d.pageURL||'';webDuration=+d.webDuration||0;routeImage=d.routeImage||'';sourceNote=d.sourceNote||'';
-  paperTitle=d.title||paperId;paperSubtitle=d.subtitle||d.title||paperId;
+  paperTitle=d.title||paperId;paperSubtitle=(d.subtitle||d.title||paperId).replace(/^JLPT\s*\/\s*/,'');scoring=[{id:'pen',name:'笔试',full:120,line:38,count:penCount()},{id:'ear',name:'听力',full:60,line:19,count:earCount()}];
   document.title=(teacherPage?'N5 教师查阅 · 班级答卷｜':'日语模拟考试 · N5｜')+paperSubtitle;
   const sub=$('#paperSub');if(sub)sub.textContent='JLPT　/　'+paperSubtitle;
   if(teacherPage){teacherBoot()}else{

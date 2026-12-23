@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-S+zbp5sXdS0B/qL8fx6em8DnJsXsgS2d9zsMHppK7ts='; base-uri 'none'; connect-src 'self' https://api.github.com; media-src 'self'; object-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; form-action 'none'"><meta name="referrer" content="no-referrer">
+<title>N5 教师导入 · 发布考卷</title>
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#294e98"><link rel="icon" href="./favicon.svg">
+<style>
+:root{--ink:#182947;--blue:#294e98;--sub:#617088;--line:#dce3ee;--mist:#f3f6fb;--warm:#a15c06;--green:#10745e;--red:#b03730}
+*{box-sizing:border-box}html{font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:#f2f5f9}
+body{margin:0}.wrap{max-width:860px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:22px;margin:8px 0 2px}h2{font-size:17px;margin:0 0 10px}.sub{color:var(--sub);margin:0 0 18px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px;margin:14px 0}
+#drop{border:2px dashed #a9bede;border-radius:14px;padding:34px 16px;text-align:center;background:var(--mist);cursor:pointer}
+#drop.over{border-color:var(--blue);background:#eaf0fc}#drop b{font-size:17px}
+.btn{display:inline-block;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:10px;padding:9px 18px;font-size:15px;cursor:pointer}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}.btn:disabled{opacity:.45;cursor:not-allowed}
+label{display:block;margin:12px 0 4px;font-weight:600}input[type=text],input[type=password]{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:9px;font-size:15px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}@media(max-width:640px){.grid{grid-template-columns:1fr}}
+.err{color:var(--red)}.warn{color:var(--warm)}.ok{color:var(--green)}ul{margin:6px 0;padding-left:22px}
+code{background:var(--mist);padding:1px 6px;border-radius:6px;word-break:break-all}
+.filelist{max-height:260px;overflow:auto;background:var(--mist);border-radius:10px;padding:10px 14px;font-size:13.5px}
+.preview{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}.preview p{margin:4px 0}
+small{color:var(--sub)}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+a{color:var(--blue)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>N5 教师导入 · 发布考卷</h1>
+<p class="sub">把导入包（ZIP，内含 exam.json + images/ + audio/）或单独的 exam.json 拖进来，校验通过后发布到 GitHub，学生即可作答。本页不要发到学生群。格式说明见 <code>papers/FORMAT.md</code>，操作说明见 <code>template/README-导入说明.md</code>。</p>
+
+<div class="card">
+<h2>1. 选择导入包</h2>
+<div id="drop" role="button" tabindex="0"><b>把 ZIP / exam.json 拖到这里</b><br><small>或点击选择文件</small></div>
+<input type="file" id="file" accept=".zip,.json,application/zip,application/json" hidden>
+<div id="report"></div>
+</div>
+
+<div class="card">
+<h2>2. GitHub 发布设置</h2>
+<div class="grid">
+<div><label for="owner">仓库所有者</label><input type="text" id="owner" value="mg1998ex-crypto"></div>
+<div><label for="repo">仓库名</label><input type="text" id="repo" value="n5-202112-class"></div>
+<div><label for="branch">分支</label><input type="text" id="branch" value="main"></div>
+<div><label for="token">GitHub 令牌（fine-grained，只限本仓库 Contents 读写）</label><input type="password" id="token" autocomplete="off" placeholder="github_pat_…"></div>
+</div>
+<p><small>令牌只保存在你自己浏览器的本地存储里，只用于把文件写进上面的仓库。不要把令牌发给任何人、不要填进其他网页。生成方法见 template/README-导入说明.md 第二节。</small></p>
+<div class="row"><button class="btn" id="clearToken" type="button">清除已保存的令牌</button><span id="tokenState"></span></div>
+</div>
+
+<div class="card">
+<h2>3. 发布</h2>
+<div id="plan"><p><small>先完成第 1 步校验，这里会列出将要写入仓库的文件。</small></p></div>
+<div class="row">
+<button class="btn primary" id="prepare" type="button" disabled>准备发布（列出文件清单）</button>
+<button class="btn primary" id="publish" type="button" disabled>确认发布</button>
+</div>
+<div id="result"></div>
+</div>
+</div>
+<script>
+'use strict';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let pkg=null; // {exam, media:Map<包内路径,Uint8Array>, name}
+let plan=null; // {files:[{path,bytes,exists,sha}], registry}
+
+/* ---------- ZIP 解析（central directory + 原生解压） ---------- */
+async function unzip(buf){
+ const u8=new Uint8Array(buf),dv=new DataView(buf);
+ let eocd=-1;
+ for(let i=u8.length-22;i>=0&&i>u8.length-66000;i--){if(dv.getUint32(i,true)===0x06054b50){eocd=i;break}}
+ if(eocd<0)throw new Error('不是有效的 ZIP 文件（找不到目录尾）。');
+ const count=dv.getUint16(eocd+10,true);let off=dv.getUint32(eocd+16,true);
+ const files=new Map();const dec=new TextDecoder();
+ for(let k=0;k<count;k++){
+  if(dv.getUint32(off,true)!==0x02014b50)throw new Error('ZIP 目录损坏。');
+  const method=dv.getUint16(off+10,true),csize=dv.getUint32(off+20,true);
+  const nlen=dv.getUint16(off+28,true),elen=dv.getUint16(off+30,true),clen=dv.getUint16(off+32,true);
+  const lhoff=dv.getUint32(off+42,true);
+  const name=dec.decode(u8.subarray(off+46,off+46+nlen)).replace(/\\/g,'/');
+  off+=46+nlen+elen+clen;
+  if(name.endsWith('/'))continue;
+  if(dv.getUint32(lhoff,true)!==0x04034b50)throw new Error('ZIP 本地头损坏：'+name);
+  const lnlen=dv.getUint16(lhoff+26,true),lelen=dv.getUint16(lhoff+28,true);
+  const start=lhoff+30+lnlen+lelen,comp=u8.subarray(start,start+csize);
+  let data;
+  if(method===0)data=comp.slice();
+  else if(method===8){
+   if(typeof DecompressionStream==='undefined')throw new Error('此浏览器不支持解压，请换 Chrome / Safari 最新版。');
+   const stream=new Blob([comp]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+   data=new Uint8Array(await new Response(stream).arrayBuffer());
+  }else throw new Error('不支持的 ZIP 压缩方式（method='+method+'）：'+name);
+  files.set(name,data);
+ }
+ return files;
+}
+
+/* ---------- 校验 ---------- */
+const RESERVED=['index','exam','import','teacher','202112','201807'];
+function mediaKey(v,id){
+ // 返回包内相对路径；外部链接返回 null
+ if(/^https?:\/\//.test(v))return null;
+ let p=String(v).replace(/^\.\//,'');
+ if(p.startsWith('papers/'+id+'/'))p=p.slice(('papers/'+id+'/').length);
+ return p;
+}
+function validateExam(exam,media){
+ const errors=[],warnings=[];
+ if(!exam||typeof exam!=='object'){return{errors:['exam.json 不是一个 JSON 对象。'],warnings,stats:null}}
+ const id=exam.id;
+ if(typeof id!=='string'||!/^[a-z0-9][a-z0-9-]{1,40}$/.test(id))errors.push('id 不合法：只用小写字母、数字、连字符，2–41 位，如 201307。');
+ else if(RESERVED.includes(id))errors.push('id「'+id+'」与现有页面/试卷冲突，换一个。');
+ if(!exam.title||typeof exam.title!=='string')errors.push('缺少 title（卷名）。');
+ const Q=exam.questions;
+ if(!Array.isArray(Q)||!Q.length){errors.push('缺少 questions 或为空。');return{errors,warnings,stats:null}}
+ if(exam.total!=null&&exam.total!==Q.length)warnings.push('total='+exam.total+' 与实际题数 '+Q.length+' 不一致，发布时会自动修正。');
+ const secs=[0,0,0],groups={};const seen=new Set();
+ Q.forEach((q,i)=>{
+  const at='第 '+(i+1)+' 题（key='+(q&&q.key)+'）';
+  if(!q||typeof q!=='object'){errors.push(at+'不是对象。');return}
+  if(q.key!==i)errors.push(at+'key 应为 '+i+'（从 0 连续编号）。');
+  if(![0,1,2].includes(q.sec)){errors.push(at+'sec 必须是 0/1/2。');return}
+  secs[q.sec]++;groups[q.sec+'-'+q.group]=(groups[q.sec+'-'+q.group]||0)+1;
+  if(!Number.isInteger(q.group)||q.group<1)errors.push(at+'group 必须是正整数。');
+  if(!Number.isInteger(q.n)||q.n<1)errors.push(at+'n 必须是正整数。');
+  const sk=q.sec+'/'+q.n;if(seen.has(sk))errors.push(at+'与前面题目 sec/n 重复（'+sk+'）。');seen.add(sk);
+  if(!Array.isArray(q.options))errors.push(at+'options 必须是数组。');
+  else{
+   if(q.sec<2&&q.options.length!==4)errors.push(at+'笔试每题应有 4 个选项，现在 '+q.options.length+' 个。');
+   if(q.sec===2&&(q.options.length<3||q.options.length>4))errors.push(at+'听力每题应有 3 或 4 个选项，现在 '+q.options.length+' 个。');
+   if(!Number.isInteger(q.answer)||q.answer<1||q.answer>q.options.length)errors.push(at+'answer 必须在 1–'+q.options.length+' 之间。');
+  }
+  for(const f of['cat','direction','tag'])if(!q[f])errors.push(at+'缺少 '+f+'。');
+  if(!q.why)warnings.push(at+'缺少 why（中文讲解）。');
+  if(q.sec<2){
+   if(!q.stem&&!q.passage)errors.push(at+'笔试题缺少 stem（题干）。');
+   if(q.hints&&Array.isArray(q.options)&&q.hints.length!==q.options.length)warnings.push(at+'hints 长度与 options 不一致。');
+  }else{
+   for(const f of['topic','online','words'])if(!q[f])errors.push(at+'听力题缺少 '+f+'。');
+   if(!Array.isArray(q.lines)||!q.lines.length)errors.push(at+'听力题缺少 lines（听力稿）。');
+   else if(!q.lines.every(l=>Array.isArray(l)&&['n','m','f'].includes(l[0])&&typeof l[1]==='string'))errors.push(at+'lines 格式应为 [["n"|"m"|"f","文本"],…]。');
+   if(q.online&&!String(q.online).includes('|'))warnings.push(at+'online 应为「问题|讲解|选项中文…」竖线分隔格式。');
+   const hasWeb=!!exam.webURL,hasTrack=!!(exam.tracks&&exam.tracks[q.n]);
+   if(hasWeb){
+    if(!Array.isArray(q.span)||q.span.length!==2||!(q.span[0]>=0)||!(q.span[1]>q.span[0]))errors.push(at+'有 webURL 时 span 必须是 [开始秒,结束秒] 且结束>开始。');
+   }
+   if(!hasWeb&&!hasTrack)errors.push(at+'没有音频来源：填 webURL+span，或在 tracks 里给第 '+q.n+' 题逐题 mp3。');
+   if(q.img!=null&&!(exam.pics&&exam.pics[q.img]))errors.push(at+'img「'+q.img+'」在 pics 里不存在。');
+  }
+ });
+ if(!secs[0]||!secs[1])warnings.push('文字词汇/语法阅读有部分为 0 题，确认这是你要的卷子结构。');
+ if(secs[2]!==24)warnings.push('听力共 '+secs[2]+' 题（标准 N5 为 24 题）。');
+ if(exam.webURL&&!/^https:\/\/jlpt\.toolyoyo\.com\//.test(exam.webURL))warnings.push('webURL 不是 jlpt.toolyoyo.com 域名，考试页 CSP 会拦截该音频，需同步改 exam.html 的 CSP。');
+ // 媒体引用
+ const referenced=new Set();
+ for(const [label,table] of [['pics',exam.pics],['tracks',exam.tracks]]){
+  if(!table)continue;
+  if(typeof table!=='object'||Array.isArray(table)){errors.push(label+' 必须是对象 {"题号":"路径"}。');continue}
+  for(const [k,v] of Object.entries(table)){
+   if(typeof v!=='string'||!v){errors.push(label+'['+k+'] 路径为空。');continue}
+   const p=mediaKey(v,id||'');
+   if(p===null)continue;
+   if(p.startsWith('/')||p.split('/').includes('..')){errors.push(label+'['+k+'] 路径不合法：'+v);continue}
+   referenced.add(p);
+   if(media&&!media.has(p))errors.push(label+'['+k+'] 引用的文件「'+p+'」不在导入包里。');
+   if(!media)errors.push(label+'['+k+'] 引用了本地文件「'+p+'」，但你只导入了 exam.json，请改用 ZIP 导入包。');
+  }
+ }
+ if(media)for(const name of media.keys()){
+  if(name==='exam.json')continue;
+  if(!referenced.has(name))warnings.push('导入包里的「'+name+'」没有被 pics/tracks 引用，不会发布。');
+  const size=media.get(name).length;
+  if(size>100*1024*1024)errors.push('文件「'+name+'」超过 100MB，GitHub 接口无法上传。');
+  else if(size>10*1024*1024)warnings.push('文件「'+name+'」约 '+(size/1048576).toFixed(1)+'MB，上传会比较慢。');
+ }
+ const stats={total:Q.length,secs,groups};
+ return{errors,warnings,stats};
+}
+
+/* ---------- 读取导入包 ---------- */
+async function readPackage(file){
+ const buf=await file.arrayBuffer();
+ if(/\.json$/i.test(file.name)){
+  return{exam:JSON.parse(new TextDecoder().decode(buf)),media:null,name:file.name};
+ }
+ const files=await unzip(buf);
+ let examName=[...files.keys()].find(n=>n==='exam.json')||[...files.keys()].find(n=>/(^|\/)exam\.json$/.test(n));
+ if(!examName)throw new Error('ZIP 里找不到 exam.json（请放在根目录）。');
+ const prefix=examName.slice(0,examName.length-'exam.json'.length);
+ const media=new Map();
+ for(const [name,data] of files){
+  const rel=prefix&&name.startsWith(prefix)?name.slice(prefix.length):name;
+  if(rel&&!rel.startsWith('__MACOSX/'))media.set(rel,data);
+ }
+ const exam=JSON.parse(new TextDecoder().decode(media.get('exam.json')));
+ return{exam,media,name:file.name};
+}
+function stripMeta(o){
+ if(Array.isArray(o))return o.map(stripMeta);
+ if(o&&typeof o==='object'){const r={};for(const[k,v]of Object.entries(o))if(!k.startsWith('_'))r[k]=stripMeta(v);return r}
+ return o;
+}
+function publishedExam(exam){
+ const e=stripMeta(JSON.parse(JSON.stringify(exam)));
+ e.total=e.questions.length;
+ for(const label of['pics','tracks']){
+  if(!e[label])continue;
+  for(const k of Object.keys(e[label])){
+   const p=mediaKey(e[label][k],e.id);
+   if(p!==null)e[label][k]='papers/'+e.id+'/'+p;
+  }
+ }
+ return e;
+}
+function showReport(v){
+ const e=v.exam,s=v.stats;
+ let h='<div class="preview"><p><b>'+esc(e.title||'(无卷名)')+'</b> · id <code>'+esc(e.id||'')+'</code>';
+ if(s)h+=' · 共 '+s.total+' 题（文字词汇 '+s.secs[0]+' / 语法阅读 '+s.secs[1]+' / 听力 '+s.secs[2]+'）';
+ h+='</p>';
+ if(v.errors.length)h+='<p class="err"><b>错误（必须修正）：</b></p><ul>'+v.errors.map(x=>'<li class="err">'+esc(x)+'</li>').join('')+'</ul>';
+ if(v.warnings.length)h+='<p class="warn"><b>警告（可发布，请核对）：</b></p><ul>'+v.warnings.map(x=>'<li class="warn">'+esc(x)+'</li>').join('')+'</ul>';
+ if(!v.errors.length)h+='<p class="ok"><b>校验通过。</b></p>';
+ if(Array.isArray(e.questions))h+='<p><small>前几题预览：</small></p>'+e.questions.slice(0,3).map(q=>'<p><small>'+esc(q.cat||'')+' · </small>'+esc(String(q.stem||q.topic||'').replace(/<[^>]+>/g,''))+'<small>（答案 '+esc(q.answer)+'）</small></p>').join('');
+ h+='</div>';
+ $('#report').innerHTML=h;
+ $('#prepare').disabled=v.errors.length>0;
+ $('#publish').disabled=true;plan=null;
+ $('#plan').innerHTML='<p><small>校验通过后点「准备发布」，这里会列出将要写入仓库的文件。</small></p>';
+ $('#result').innerHTML='';
+}
+async function handleFile(file){
+ if(!file)return;
+ $('#report').innerHTML='<p>正在读取 '+esc(file.name)+'…</p>';
+ try{
+  pkg=await readPackage(file);
+  const v=validateExam(pkg.exam,pkg.media);
+  showReport({...v,exam:pkg.exam});
+ }catch(err){
+  pkg=null;$('#prepare').disabled=true;
+  $('#report').innerHTML='<p class="err">读取失败：'+esc(err.message||err)+'</p>';
+ }
+}
+const drop=$('#drop'),fileInput=$('#file');
+drop.onclick=()=>fileInput.click();
+drop.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fileInput.click()}};
+fileInput.onchange=()=>handleFile(fileInput.files[0]);
+for(const ev of['dragenter','dragover'])drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')});
+for(const ev of['dragleave','drop'])drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')});
+drop.addEventListener('drop',e=>handleFile(e.dataTransfer.files[0]));
+
+/* ---------- GitHub 发布 ---------- */
+const LS={token:'n5.import.githubToken',owner:'n5.import.owner',repo:'n5.import.repo',branch:'n5.import.branch'};
+for(const k of['owner','repo','branch','token']){
+ const saved=localStorage.getItem(LS[k]);if(saved)$('#'+k).value=saved;
+ $('#'+k).addEventListener('change',()=>localStorage.setItem(LS[k],$('#'+k).value.trim()));
+}
+function tokenState(){$('#tokenState').innerHTML=$('#token').value.trim()?'<small class="ok">令牌已填（保存在本浏览器）</small>':'<small>尚未填写令牌</small>'}
+$('#token').addEventListener('input',tokenState);tokenState();
+$('#clearToken').onclick=()=>{localStorage.removeItem(LS.token);$('#token').value='';tokenState()};
+function ghBase(){return 'https://api.github.com/repos/'+encodeURIComponent($('#owner').value.trim())+'/'+encodeURIComponent($('#repo').value.trim())}
+async function gh(path,opts={}){
+ const token=$('#token').value.trim();
+ if(!token)throw new Error('请先填写 GitHub 令牌。');
+ const r=await fetch(ghBase()+path,{...opts,headers:{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(opts.headers||{})}});
+ if(r.status===404&&opts.allow404)return null;
+ if(!r.ok){let msg='';try{msg=(await r.json()).message||''}catch{}throw new Error('GitHub 接口错误 HTTP '+r.status+(msg?'：'+msg:'')+'（检查令牌权限与仓库名）')}
+ return r.json();
+}
+const b64=bytes=>{let s='';for(let i=0;i<bytes.length;i+=32768)s+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(s)};
+const b64Text=t=>b64(new TextEncoder().encode(t));
+function fromB64(s){const bin=atob(s.replace(/\n/g,''));return Uint8Array.from(bin,c=>c.charCodeAt(0))}
+async function existingSha(path){
+ const r=await gh('/contents/'+path.split('/').map(encodeURIComponent).join('/')+'?ref='+encodeURIComponent($('#branch').value.trim()),{allow404:true});
+ return r?{sha:r.sha,content:r.content}:null;
+}
+async function buildPlan(){
+ const exam=publishedExam(pkg.exam),id=exam.id;
+ const files=[{path:'papers/'+id+'.json',bytes:new TextEncoder().encode(JSON.stringify(exam))}];
+ const referenced=new Set();
+ for(const label of['pics','tracks'])if(pkg.exam[label])for(const v of Object.values(pkg.exam[label])){
+  const p=mediaKey(v,id);if(p!==null)referenced.add(p);
+ }
+ if(pkg.media)for(const p of referenced)files.push({path:'papers/'+id+'/'+p,bytes:pkg.media.get(p)});
+ // 注册表：以 GitHub 上现有版本为准合并
+ const regFile=await existingSha('papers/index.json');
+ let registry={papers:[
+  {id:'202112',title:'2021 年 12 月 N5',short:'2021 年 12 月',total:67,href:'index.html',teacherHref:'teacher.html'},
+  {id:'201807',title:'2018 年 7 月 N5',short:'2018 年 7 月',total:91,href:'201807.html',teacherHref:'teacher-201807.html'}]};
+ if(regFile&&regFile.content){try{const parsed=JSON.parse(new TextDecoder().decode(fromB64(regFile.content)));if(Array.isArray(parsed.papers))registry=parsed}catch{}}
+ const entry={id,title:exam.title,short:exam.subtitle||exam.title,total:exam.total,href:'exam.html?paper='+id,teacherHref:'exam.html?paper='+id+'&teacher=1'};
+ const at=registry.papers.findIndex(p=>p.id===id);
+ if(at>=0)registry.papers[at]={...registry.papers[at],...entry};else registry.papers.push(entry);
+ files.push({path:'papers/index.json',bytes:new TextEncoder().encode(JSON.stringify(registry)),sha:regFile?regFile.sha:null,exists:!!regFile});
+ for(const f of files){
+  if(f.path==='papers/index.json')continue;
+  const ex=await existingSha(f.path);f.exists=!!ex;f.sha=ex?ex.sha:null;
+ }
+ return{files,exam};
+}
+$('#prepare').onclick=async()=>{
+ $('#prepare').disabled=true;$('#result').innerHTML='';
+ $('#plan').innerHTML='<p>正在核对仓库现有文件…</p>';
+ try{
+  plan=await buildPlan();
+  const over=plan.files.filter(f=>f.exists);
+  $('#plan').innerHTML='<p>将写入 <code>'+esc($('#owner').value.trim())+'/'+esc($('#repo').value.trim())+'</code> 的 <code>'+esc($('#branch').value.trim())+'</code> 分支，共 '+plan.files.length+' 个文件：</p>'
+   +'<div class="filelist">'+plan.files.map(f=>esc(f.path)+' <small>('+(f.bytes.length/1024).toFixed(1)+' KB'+(f.exists?'，覆盖现有文件':'，新增')+')</small>').join('<br>')+'</div>'
+   +(over.length?'<p class="warn">其中 '+over.length+' 个文件已存在，发布将覆盖它们（同 id 重新导入即更新这套卷）。</p>':'')
+   +'<p><small>核对无误后点「确认发布」。发布后 GitHub Pages 约一两分钟更新。</small></p>';
+  $('#publish').disabled=false;
+ }catch(err){
+  $('#plan').innerHTML='<p class="err">'+esc(err.message||err)+'</p>';
+ }finally{$('#prepare').disabled=false}
+};
+$('#publish').onclick=async()=>{
+ if(!plan)return;
+ $('#publish').disabled=true;$('#prepare').disabled=true;
+ const branch=$('#branch').value.trim();
+ try{
+  for(let i=0;i<plan.files.length;i++){
+   const f=plan.files[i];
+   $('#result').innerHTML='<p>正在发布 '+(i+1)+' / '+plan.files.length+'：<code>'+esc(f.path)+'</code>…</p>';
+   await gh('/contents/'+f.path.split('/').map(encodeURIComponent).join('/'),{
+    method:'PUT',
+    body:JSON.stringify({message:'Import N5 paper '+plan.exam.id+': '+f.path,content:b64(f.bytes),branch,...(f.sha?{sha:f.sha}:{})})
+   });
+  }
+  const id=plan.exam.id,base=location.href.replace(/import\.html.*$/,'');
+  $('#result').innerHTML='<p class="ok"><b>发布成功。</b>等一两分钟后刷新即可。</p>'
+   +'<p>学生链接：<a href="'+esc(base+'exam.html?paper='+id)+'" target="_blank" rel="noreferrer">'+esc(base+'exam.html?paper='+id)+'</a><br><small>发给学生时把班级参数接在后面：<code>exam.html?paper='+esc(id)+'&amp;c=你的班级参数</code>（从现有班级链接里复制 c= 后面那串）。不带 c 参数是个人练习，交卷不提交。</small></p>'
+   +'<p>教师链接：<a href="'+esc(base+'exam.html?paper='+id+'&teacher=1')+'" target="_blank" rel="noreferrer">'+esc(base+'exam.html?paper='+id+'&teacher=1')+'</a><br><small>打开后输入查阅码看班级答卷，不要发到学生群。</small></p>';
+  plan=null;
+ }catch(err){
+  $('#result').innerHTML='<p class="err">发布中断：'+esc(err.message||err)+'</p><p><small>已写入的文件不会自动回滚；修正问题后重新点「准备发布」再发布即可（会覆盖同名文件）。</small></p>';
+  $('#publish').disabled=false;
+ }finally{$('#prepare').disabled=false}
+};
+window.__n5import={validateExam,unzip,readPackage,publishedExam,mediaKey};
+</script>
+</body>
+</html>

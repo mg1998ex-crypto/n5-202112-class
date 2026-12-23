@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-PsU1wASu6yJXhdjpP7M7+Z9S45m9ffwBlptWKbrqUTE=' 'sha256-pWqTl4hKnsRRU4qmNcfolAOcMIIQmh2KXfbvXMXfdIw='; base-uri 'none'; connect-src https://mantledb.sh; media-src 'self' https://jlpt.toolyoyo.com; object-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'none'"><meta name="referrer"  content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-PsU1wASu6yJXhdjpP7M7+Z9S45m9ffwBlptWKbrqUTE=' 'sha256-RsI9fcBF6hn94B1g72QegzhySXvtA98QTBe54s4CV7Q='; base-uri 'none'; connect-src 'self' https://mantledb.sh; media-src 'self' https://jlpt.toolyoyo.com; object-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'none'"><meta name="referrer"  content="no-referrer">
 <title>N5 教师查阅 · 班级答卷｜2018 年 7 月</title>
 <meta name="robots" content="noindex,nofollow"><meta name="format-detection" content="telephone=no"><meta name="description" content="N5 日语班级练习 · 文字词汇、语法阅读和听力，交卷后查看成绩与逐题讲解。"><meta name="theme-color" content="#294e98"><link rel="icon" href="./favicon.svg"><style>:root{--ink:#182947;--blue:#294e98;--sub:#617088;--paper:#fff;--line:#dce3ee;--mist:#f3f6fb;--tint:#eaf0fc;--warm:#a15c06;--green:#10745e;--red:#b03730;--jp:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic","Meiryo","Noto Sans CJK JP",sans-serif}
 *{box-sizing:border-box}html{font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:#f2f5f9;font-variant-numeric:tabular-nums}
@@ -92,7 +92,7 @@ html{font-size:16px}body{padding-bottom:env(safe-area-inset-bottom)}button,input
 <header><div class="wrap topline">
 <div class="brand"><svg viewBox="0 0 46 42" aria-hidden="true"><circle cx="30" cy="12" r="10" fill="#ec7058"/><path fill="#253e73" d="M1 36 17 9l10 17 6-9 12 19H1Z"/><path fill="#fff" d="m10.8 23 6.2-10 6 10-5-2.5-2 3-1.6-2.2Z"/><path d="M5 40h35" stroke="#253e73" stroke-width="1.8" stroke-linecap="round"/></svg><div><h1>N5 日语班级练习</h1><small>JLPT　/　2018 年 7 月</small></div></div>
 <div id="top"></div>
-</div></header><nav aria-label="切换试卷" class="papers"><button type="button" data-do="changePaper">2021 年 12 月<small>67 题</small></button><button type="button" aria-current="page" disabled>2018 年 7 月<small>91 题</small></button></nav>
+</div></header><nav aria-label="切换试卷" class="papers" id="paperNav" data-current="201807"><button type="button" data-do="changePaper" data-href="./index.html" data-teacher-href="./teacher.html">2021 年 12 月<small>67 题</small></button><button type="button" data-do="changePaper" data-href="./201807.html" data-teacher-href="./teacher-201807.html" aria-current="page" disabled>2018 年 7 月<small>91 题</small></button></nav>
 <main class="wrap" id="main"><p>正在加载… 如果长时间没有显示，请刷新页面，或用手机浏览器打开完整链接。</p></main>
 <footer class="wrap"><span id="status"></span><button class="text" data-do="help">使用说明与题目来源</button></footer>
 <dialog id="dlg" aria-labelledby="dlgtitle"></dialog>
@@ -270,6 +270,21 @@ function listStudents(){
  $('#totalCount').innerHTML='<b>'+rows.length+'</b> 份答卷';
  const counts=new Map();for(const [p] of rows)for(const i of stats(p).wrong)counts.set(i,(counts.get(i)||0)+1);
  $('#insights').innerHTML='<div class="overview"><h3>错得较多的题</h3>'+(Array.from(counts).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([i,n])=>'<div class="row"><span>'+title(Q[i])+'</span><b>'+n+' 份</b></div>').join('')||'<small>当前没有错题</small>')+'<div class="divider"></div><small>分数为正确率折算的练习估分。按筛选后的答卷统计，未答单列。同名和多次提交均分别保留，请结合时间、回执识别。</small></div>'
+}
+
+const currentPaperId=(document.querySelector('.papers')?.dataset.current)||'';
+function paperHref(h){return /^(https?:|\.|\/)/.test(h)?h:'./'+h}
+async function renderPaperNav(){
+ const nav=document.querySelector('.papers');if(!nav)return;
+ try{
+  const r=await fetch('./papers/index.json',{cache:'no-cache'});if(!r.ok)throw 0;
+  const reg=await r.json();const list=Array.isArray(reg)?reg:reg.papers;
+  if(!Array.isArray(list)||!list.length)throw 0;
+  nav.innerHTML=list.map(p=>{
+   const cur=p.id===currentPaperId;
+   return '<button type="button" data-do="changePaper" data-href="'+safe(paperHref(p.href||('exam.html?paper='+p.id)))+'" data-teacher-href="'+safe(paperHref(p.teacherHref||('exam.html?paper='+p.id+'&teacher=1')))+'"'+(cur?' aria-current="page" disabled':'')+'>'+safe(p.short||p.title||p.id)+'<small>'+(+p.total||'')+' 题</small></button>'
+  }).join('')
+ }catch{/* 注册表读取失败时保留页面原有静态按钮 */}
 }
 function teacherBoot(){
  page='teacher';document.body.classList.add('teacher');document.title='N5 班级答卷 · 教师查阅';
@@ -514,8 +529,10 @@ document.addEventListener('click',e=>{
  case 'changePaper':
   if(sending.size){flash('答卷正在提交，请稍后再切换');break}
   stop();persist();
-  if(teacherPage)location.replace('./teacher.html'+(tKey?'#'+encodeURIComponent(tKey):''));
-  else location.assign('./index.html'+(invite?'?c='+invite:''));
+  const href=teacherPage?(b.dataset.teacherHref||b.dataset.href):b.dataset.href;
+  if(!href)break;
+  if(teacherPage)location.replace(href+(tKey?'#'+encodeURIComponent(tKey):''));
+  else location.assign(href+(invite?(href.includes('?')?'&':'?')+'c='+invite:''));
   break;
  case 'close':break;
  case 'packet':copyPacket();break;
@@ -562,6 +579,7 @@ document.addEventListener('keydown',e=>{
  if(k===' '&&e.target.matches('button:focus-visible')&&e.target.dataset.do!=='play')return;
  const target=({ARROWLEFT:'prev',ARROWRIGHT:'next',F:'flag',' ':'play'})[k];if(target){e.preventDefault();$('[data-do='+target+']')?.click()}
 });
+renderPaperNav();
 if(teacherPage){teacherBoot()}else{
  $('footer').insertAdjacentHTML('beforeend','<a href="./teacher-201807.html" id="teacherOpen">教师查阅</a>');render();
 }

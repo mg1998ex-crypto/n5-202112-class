@@ -171,6 +171,21 @@ function listStudents(){
  const counts=new Map();for(const [p] of rows)for(const i of stats(p).wrong)counts.set(i,(counts.get(i)||0)+1);
  $('#insights').innerHTML='<div class="overview"><h3>错得较多的题</h3>'+(Array.from(counts).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([i,n])=>'<div class="row"><span>'+title(Q[i])+'</span><b>'+n+' 份</b></div>').join('')||'<small>当前没有错题</small>')+'<div class="divider"></div><small>分数为正确率折算的练习估分。按筛选后的答卷统计，未答单列。同名和多次提交均分别保留，请结合时间、回执识别。</small></div>'
 }
+
+const currentPaperId=(document.querySelector('.papers')?.dataset.current)||'';
+function paperHref(h){return /^(https?:|\.|\/)/.test(h)?h:'./'+h}
+async function renderPaperNav(){
+ const nav=document.querySelector('.papers');if(!nav)return;
+ try{
+  const r=await fetch('./papers/index.json',{cache:'no-cache'});if(!r.ok)throw 0;
+  const reg=await r.json();const list=Array.isArray(reg)?reg:reg.papers;
+  if(!Array.isArray(list)||!list.length)throw 0;
+  nav.innerHTML=list.map(p=>{
+   const cur=p.id===currentPaperId;
+   return '<button type="button" data-do="changePaper" data-href="'+safe(paperHref(p.href||('exam.html?paper='+p.id)))+'" data-teacher-href="'+safe(paperHref(p.teacherHref||('exam.html?paper='+p.id+'&teacher=1')))+'"'+(cur?' aria-current="page" disabled':'')+'>'+safe(p.short||p.title||p.id)+'<small>'+(+p.total||'')+' 题</small></button>'
+  }).join('')
+ }catch{/* 注册表读取失败时保留页面原有静态按钮 */}
+}
 function teacherBoot(){
  page='teacher';document.body.classList.add('teacher');document.title='N5 班级答卷 · 教师查阅';
  $('#status').textContent='仅供教师查阅，请勿分享学生答卷';$('footer button').hidden=true;
@@ -414,8 +429,10 @@ document.addEventListener('click',e=>{
  case 'changePaper':
   if(sending.size){flash('答卷正在提交，请稍后再切换');break}
   stop();persist();
-  if(teacherPage)location.replace('./teacher.html'+(tKey?'#'+encodeURIComponent(tKey):''));
-  else location.assign('./index.html'+(invite?'?c='+invite:''));
+  const href=teacherPage?(b.dataset.teacherHref||b.dataset.href):b.dataset.href;
+  if(!href)break;
+  if(teacherPage)location.replace(href+(tKey?'#'+encodeURIComponent(tKey):''));
+  else location.assign(href+(invite?(href.includes('?')?'&':'?')+'c='+invite:''));
   break;
  case 'close':break;
  case 'packet':copyPacket();break;
@@ -462,6 +479,7 @@ document.addEventListener('keydown',e=>{
  if(k===' '&&e.target.matches('button:focus-visible')&&e.target.dataset.do!=='play')return;
  const target=({ARROWLEFT:'prev',ARROWRIGHT:'next',F:'flag',' ':'play'})[k];if(target){e.preventDefault();$('[data-do='+target+']')?.click()}
 });
+renderPaperNav();
 if(teacherPage){teacherBoot()}else{
  $('footer').insertAdjacentHTML('beforeend','<a href="./teacher-201807.html" id="teacherOpen">教师查阅</a>');render();
 }
